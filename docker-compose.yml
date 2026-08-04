@@ -102,6 +102,7 @@ services:
       - -c
       - |
         set -eu
+        printf '%s\n' 'use_default_settings: true' '' 'server:' '  secret_key: "__SEARXNG_SECRET__"' '' 'search:' '  formats:' '    - html' '    - json' > /tmp/searxng-settings.yml.template
         if [ ! -s /etc/searxng/settings.yml ] || grep -q 'odysseus-local-searxng-json-2026-05-30\|__SEARXNG_SECRET__' /etc/searxng/settings.yml; then
           secret="$${SEARXNG_SECRET:-}"
           if [ -z "$$secret" ]; then
@@ -112,7 +113,6 @@ services:
         exec /usr/local/searxng/entrypoint.sh
     volumes:
       - searxng-data:/etc/searxng
-      - ./config/searxng/settings.yml:/tmp/searxng-settings.yml.template:ro
     environment:
       - SEARXNG_BASE_URL=http://localhost:8080/
       - SEARXNG_SECRET=${SEARXNG_SECRET:-}
