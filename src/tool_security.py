@@ -166,6 +166,25 @@ _PLAN_MODE_KNOWN_MUTATORS = {
 }
 
 
+def qualified_mcp_disabled_tools(disabled_map: Optional[dict]) -> Set[str]:
+    """Convert per-server MCP disabled names into runtime-qualified names.
+
+    MCP settings store disabled tool names as ``{server_id: {tool_name}}``,
+    while the execution gate receives qualified ``mcp__server__tool`` names.
+    Ignore malformed entries rather than generating ambiguous policy names.
+    """
+    qualified: Set[str] = set()
+    for server_id, names in (disabled_map or {}).items():
+        if not isinstance(server_id, str) or not server_id:
+            continue
+        if not isinstance(names, (set, frozenset, list, tuple)):
+            continue
+        for tool_name in names:
+            if isinstance(tool_name, str) and tool_name:
+                qualified.add(f"mcp__{server_id}__{tool_name}")
+    return qualified
+
+
 def plan_mode_disabled_tools() -> Set[str]:
     """Tool names to add to the denylist in plan mode.
 

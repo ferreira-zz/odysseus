@@ -21,6 +21,12 @@ logger = logging.getLogger(__name__)
 # Regex patterns
 # ---------------------------------------------------------------------------
 
+# Dynamic MCP tools are not part of the static TOOL_TAGS registry. Their
+# qualified names are generated at runtime as mcp__<server>__<tool>; both
+# components follow the same alphanumeric/underscore/hyphen constraints used
+# by OpenAI-compatible function names.
+_DYNAMIC_MCP_TOOL_TAG = r"mcp__[A-Za-z0-9_-]+__[A-Za-z0-9_-]+"
+
 # Pattern 1: ```bash ... ``` fenced code blocks. The tag may be followed by a
 # newline (classic form) or by inline JSON args on the same line
 # (```list_email_accounts {}). The same-line part is captured separately
@@ -31,7 +37,7 @@ logger = logging.getLogger(__name__)
 # without it, ```python3 would match as tool "python" with content "3\n..."
 # and execute as code.
 _TOOL_BLOCK_RE = re.compile(
-    r"```(" + "|".join(TOOL_TAGS) + r")(?![\w-])"
+    r"```(" + "|".join(TOOL_TAGS) + "|" + _DYNAMIC_MCP_TOOL_TAG + r")(?![\w-])"
     r"[ \t]*([{\[][^\n]*?)?[ \t]*(?=\r?\n|```)\r?\n?([\s\S]*?)```",
     re.IGNORECASE,
 )
@@ -57,10 +63,21 @@ def _fenced_tool_call(m) -> Optional[Tuple[str, str]]:
     fence attributes on real languages, and {title="x"} on any tag is
     metadata, not arguments — all of those stay visible and inert.
     """
-    tag = m.group(1).lower()
+    raw_tag = m.group(1)
+    # Built-in tags are case-insensitive and canonicalized to lowercase. MCP
+    # tool names can be case-sensitive (for example, Notion's
+    # ``API-post-search``), so preserve everything after the normalized prefix.
+    tag = "mcp__" + raw_tag[len("mcp__"):] if raw_tag.lower().startswith("mcp__") else raw_tag.lower()
     inline = (m.group(2) or "").strip()
     body = (m.group(3) or "").strip()
     if not inline:
+        if tag.startswith("mcp__") and body:
+            try:
+                parsed = json.loads(body)
+            except (ValueError, TypeError):
+                return None
+            if not isinstance(parsed, dict):
+                return None
         return tag, body
     if tag in _CODE_FENCE_TAGS:
         return None
@@ -68,8 +85,10 @@ def _fenced_tool_call(m) -> Optional[Tuple[str, str]]:
     # the tag line); the combined text must parse as JSON or nothing runs.
     content = f"{inline}\n{body}" if body else inline
     try:
-        json.loads(content)
+        parsed = json.loads(content)
     except (ValueError, TypeError):
+        return None
+    if tag.startswith("mcp__") and not isinstance(parsed, dict):
         return None
     return tag, content
 
@@ -1275,14 +1294,12 @@ def parse_tool_blocks(text: str, skip_fenced: bool = False) -> List[ToolBlock]:
                 continue
             tag, content = call
             if not content:
-                # An empty fence is still an unambiguous call for the email
-                # tools — ```list_email_accounts``` with no body is a shape
-                # local models really emit for no-arg tools. Dispatch with
-                # empty args and let the tool's own validation answer;
-                # silently dropping the call left models concluding email was
-                # broken. Other tags (bash, python, ...) keep skipping: empty
-                # content is nothing to run.
-                if tag in BUILTIN_EMAIL_TOOLS:
+                # An empty fence is still an unambiguous call for email and
+                # dynamically registered MCP tools. Dispatch with empty args
+                # and let the tool's own validation answer; silently dropping
+                # the call makes no-arg tools look broken. Other tags (bash,
+                # python, ...) keep skipping: empty content is nothing to run.
+                if tag in BUILTIN_EMAIL_TOOLS or tag.startswith("mcp__"):
                     blocks.append(ToolBlock(tag, ""))
                 continue
             # If a code block's content is an <invoke> XML call (some models wrap
