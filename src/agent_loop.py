@@ -887,7 +887,8 @@ _API_HOSTS = frozenset([
     "api.githubcopilot.com",
 ])
 _MCP_KEYWORDS = frozenset(["mcp", "browse", "browser", "website", "calendar", "event", "email",
-                           "gmail", "screenshot", "navigate", "click", "miniflux", "rss", "feed"])
+                           "gmail", "screenshot", "navigate", "click", "miniflux", "rss", "feed",
+                           "notion"])
 _ADMIN_SCHEMA_NAMES = frozenset([
     "manage_session", "manage_skills", "manage_tasks",
     "manage_endpoints", "manage_mcp", "manage_webhooks", "manage_tokens",
@@ -3938,9 +3939,29 @@ async def stream_agent_loop(
                     and t.get("name") not in disabled_tools
                 ]
         else:
-            # Local: only MCP schemas when message suggests MCP tool usage
+            # Local: only MCP schemas when message suggests MCP tool usage.
+            # The static _MCP_KEYWORDS list only covers the builtin categories
+            # (email, calendar, browser...). Any externally-added MCP server
+            # (Notion, Linear, Todoist, a custom preset, ...) is otherwise
+            # invisible to local models unless the user happens to type one of
+            # those unrelated words — the model never even sees the tool
+            # exists, so it talks about the request instead of calling it.
+            # Also match on the connected servers' own names/tool names so a
+            # message like "add this to Notion" reliably lights the server up
+            # without waiting on a hardcoded word list to catch up.
             _last_content = _last_user.lower()
-            _wants_mcp = any(kw in _last_content for kw in _MCP_KEYWORDS)
+            _dynamic_mcp_keywords = set(_MCP_KEYWORDS)
+            if mcp_mgr:
+                for _status in mcp_mgr.get_all_statuses().values():
+                    _dynamic_mcp_keywords.update(
+                        re.findall(r"[a-z0-9]+", (_status.get("name") or "").lower())
+                    )
+                for _tool in mcp_mgr.get_all_tools():
+                    _dynamic_mcp_keywords.update(
+                        re.findall(r"[a-z0-9]+", (_tool.get("server_name") or "").lower())
+                    )
+            _dynamic_mcp_keywords.discard("")
+            _wants_mcp = any(kw in _last_content for kw in _dynamic_mcp_keywords)
             all_tool_schemas = mcp_schemas if (_wants_mcp and mcp_schemas) else []
         agent_stream_timeout = int(get_setting("agent_stream_timeout_seconds", 300) or 300)
 
