@@ -425,6 +425,11 @@ const TOOL_CALL_RE = /\[TOOL_CALL\][\s\S]*?\[\/TOOL_CALL\]/gi;
 // so a reload always renders clean.
 let EXEC_FENCE_RE = null;
 const EXEC_FENCE_NON_TOOL = new Set(['bash', 'python']);
+// MCP tools are registered at runtime and therefore cannot be enumerated by
+// the static TOOL_TAGS endpoint. Keep this constrained shape in sync with
+// src/tool_parsing.py so live output and persisted output strip the same calls.
+const DYNAMIC_MCP_TOOL_TAG_PATTERN = 'mcp__[A-Za-z0-9_-]+__[A-Za-z0-9_-]+';
+const DYNAMIC_MCP_TOOL_TAG_RE = new RegExp(`^${DYNAMIC_MCP_TOOL_TAG_PATTERN}$`, 'i');
 
 function escapeRegex(source) {
   return String(source).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -432,11 +437,18 @@ function escapeRegex(source) {
 
 function stripExecutedFence(match, tag, inline, body) {
   const inlineArgs = (inline || '').trim();
-  if (!inlineArgs) return '';
   const bodyText = (body || '').trim();
-  const content = bodyText ? `${inlineArgs}\n${bodyText}` : inlineArgs;
+  const isDynamicMcp = DYNAMIC_MCP_TOOL_TAG_RE.test(tag);
+  if (!inlineArgs && !isDynamicMcp) return '';
+  const content = inlineArgs
+    ? (bodyText ? `${inlineArgs}\n${bodyText}` : inlineArgs)
+    : bodyText;
+  if (!content) return '';
   try {
-    JSON.parse(content);
+    const parsed = JSON.parse(content);
+    if (isDynamicMcp && (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))) {
+      return match;
+    }
   } catch {
     return match;
   }
@@ -450,14 +462,14 @@ async function loadExecFenceRegex() {
     const tags = (data.tools || [])
       .map((t) => t.id)
       .filter((id) => id && !EXEC_FENCE_NON_TOOL.has(id));
-    if (tags.length) {
-      EXEC_FENCE_RE = new RegExp(
-        '```(' + tags.map(escapeRegex).join('|') + ')(?![\\w-])' +
-        '[ \\t]*([\\[{][^\\n]*?)?[ \\t]*(?=\\r?\\n|```)' +
-        '\\r?\\n?([\\s\\S]*?)```',
-        'gi'
-      );
-    }
+    const tagPatterns = tags.map(escapeRegex);
+    tagPatterns.push(DYNAMIC_MCP_TOOL_TAG_PATTERN);
+    EXEC_FENCE_RE = new RegExp(
+      '```(' + tagPatterns.join('|') + ')(?![\\w-])' +
+      '[ \\t]*([\\[{][^\\n]*?)?[ \\t]*(?=\\x0d?\\n|```)' +
+      '\\x0d?\\n?([\\s\\S]*?)```',
+      'gi'
+    );
   } catch (err) {
     // Surface the failure rather than swallowing it: EXEC_FENCE_RE stays null,
     // so this session won't strip live exec fences until reload (persisted path
