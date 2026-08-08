@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#111827">
+  <title>Funcionários de IA · Odysseus</title>
+  <style nonce="{{CSP_NONCE}}">
+    :root{color-scheme:dark;--bg:#0b1020;--panel:#141b2d;--panel2:#1b253a;--text:#edf2f7;--muted:#9aa8bd;--line:#2b3850;--accent:#67e8f9;--ok:#4ade80;--warn:#fbbf24}
+    *{box-sizing:border-box}body{margin:0;background:linear-gradient(160deg,#0b1020,#111827 55%,#0f172a);color:var(--text);font:15px/1.45 Inter,system-ui,sans-serif;min-height:100vh}
+    header{position:sticky;top:0;z-index:4;padding:16px max(16px,calc((100vw - 1180px)/2));background:rgba(11,16,32,.94);border-bottom:1px solid var(--line);backdrop-filter:blur(14px)}
+    .brand{display:flex;align-items:center;gap:12px}.brand a{color:var(--muted);text-decoration:none}.brand h1{font-size:18px;margin:0}.status{margin-left:auto;color:var(--muted);font-size:12px}.status.ok{color:var(--ok)}
+    main{max-width:1180px;margin:auto;padding:18px 16px 80px}.summary{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:16px}.metric,.card,.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px}.metric{padding:14px}.metric strong{display:block;font-size:24px}.metric span{color:var(--muted);font-size:12px}
+    .toolbar{display:grid;grid-template-columns:minmax(160px,1fr) repeat(3,minmax(120px,180px));gap:8px;margin-bottom:14px}input,select,button{background:var(--panel2);border:1px solid var(--line);border-radius:10px;color:var(--text);padding:11px;font:inherit}button{cursor:pointer}.tabs{display:flex;gap:8px;overflow:auto;margin-bottom:14px}.tabs button.active{border-color:var(--accent);color:var(--accent)}
+    .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:11px}.card{padding:14px;text-align:left;width:100%}.card:hover{border-color:#4b6387;transform:translateY(-1px)}.card h2{font-size:16px;margin:0 0 4px}.meta{color:var(--muted);font-size:12px}.badges{display:flex;flex-wrap:wrap;gap:5px;margin-top:10px}.badge{border:1px solid var(--line);border-radius:999px;padding:3px 7px;font-size:11px}.badge.tier{color:var(--accent)}
+    .panel{padding:16px}.tree-row{display:grid;grid-template-columns:minmax(130px,1fr) auto minmax(130px,1fr);gap:8px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}.arrow{color:var(--muted)}
+    dialog{width:min(620px,calc(100vw - 24px));max-height:85vh;overflow:auto;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:0}dialog::backdrop{background:rgba(0,0,0,.65)}.dialog-head{position:sticky;top:0;display:flex;align-items:center;padding:14px 16px;background:var(--panel);border-bottom:1px solid var(--line)}.dialog-head h2{margin:0;font-size:18px}.dialog-head button{margin-left:auto}.dialog-body{padding:16px}.detail-grid{display:grid;grid-template-columns:140px 1fr;gap:8px}.empty{padding:32px;text-align:center;color:var(--muted)}
+    @media(max-width:720px){.summary{grid-template-columns:repeat(2,1fr)}.toolbar{grid-template-columns:1fr 1fr}.toolbar input{grid-column:1/-1}.grid{grid-template-columns:1fr}.tree-row{grid-template-columns:1fr}.arrow{transform:rotate(90deg)}header{padding:13px 14px}.status{display:none}}
+  </style>
+</head>
+<body>
+<header><div class="brand"><a href="/" aria-label="Voltar ao chat">←</a><h1>Funcionários de IA</h1><span id="status" class="status">carregando…</span></div></header>
+<main>
+  <section id="summary" class="summary" aria-label="Resumo"></section>
+  <nav class="tabs" aria-label="Visões">
+    <button type="button" data-tab="employees" class="active" disabled>Funcionários</button>
+    <button type="button" data-tab="projects" disabled>Projetos</button>
+    <button type="button" data-tab="hierarchy" disabled>Hierarquia</button>
+    <button type="button" data-tab="policy" disabled>Política de modelos</button>
+  </nav>
+  <section id="filters" class="toolbar">
+    <input id="search" type="search" placeholder="Buscar nome, ID ou área" aria-label="Buscar">
+    <select id="company" aria-label="Empresa"><option value="">Todas as empresas</option></select>
+    <select id="tier" aria-label="Tier"><option value="">Todos os tiers</option><option value="cheap_routine">Luna</option><option value="standard">Terra</option><option value="premium">Sol</option><option value="local_free">Local</option></select>
+    <select id="runtime" aria-label="Runtime"><option value="">Todos os runtimes</option><option value="codex">Codex</option><option value="claude">Claude</option><option value="gemini">Gemini</option></select>
+  </section>
+  <section id="content" aria-live="polite"></section>
+</main>
+<dialog id="detail"><div class="dialog-head"><h2 id="detail-title">Detalhes</h2><button id="close" type="button">Fechar</button></div><div id="detail-body" class="dialog-body"></div></dialog>
+<script nonce="{{CSP_NONCE}}">
+const state={employees:[],projects:[],hierarchy:null,policy:null,status:null,tab:'employees'};
+const $=id=>document.getElementById(id);
+const el=(tag,text,cls)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=String(text);if(cls)node.className=cls;return node};
+const metric=(value,label)=>{const box=el('div',undefined,'metric');box.append(el('strong',value),el('span',label));return box};
+function labelTier(tier){return {cheap_routine:'Luna',standard:'Terra',premium:'Sol',local_free:'Local'}[tier]||tier||'—'}
+function renderSummary(){const employees=state.employees.filter(x=>x.type==='employee').length;const agents=state.employees.length-employees;$('summary').replaceChildren(metric(state.employees.length,'identidades ativas'),metric(agents,'agentes'),metric(employees,'gestores/coordenadores'),metric(state.projects.length,'contextos'))}
+function filtered(){const q=$('search').value.trim().toLocaleLowerCase('pt-BR'),company=$('company').value,tier=$('tier').value,runtime=$('runtime').value;return state.employees.filter(x=>(!q||`${x.id} ${x.name} ${x.area||''}`.toLocaleLowerCase('pt-BR').includes(q))&&(!company||(x.company||x.scope)===company)&&(!tier||x.default_model_tier===tier)&&(!runtime||x.adapters&&x.adapters[runtime]))}
+function badge(text,extra){return el('span',text,`badge ${extra||''}`)}
+function showDetail(item){$('detail-title').textContent=item.name;const body=$('detail-body'),grid=el('div',undefined,'detail-grid');const rows=[['ID',item.id],['Tipo',item.type],['Empresa/escopo',item.company||item.scope],['Área/função',item.area||item.function],['Superior',item.hierarchy&&item.hierarchy.supervisor],['Gate',item.hierarchy&&item.hierarchy.gate],['Revisor',item.hierarchy&&item.hierarchy.reviewer],['Tier padrão',labelTier(item.default_model_tier)]];for(const [key,value] of rows){if(value){grid.append(el('strong',key),el('span',value))}}body.replaceChildren(grid);$('detail').showModal()}
+function renderEmployees(){const grid=el('div',undefined,'grid');for(const item of filtered()){const card=el('button',undefined,'card');card.type='button';card.append(el('h2',item.name),el('div',`${item.area||item.function} · ${item.company||item.scope}`,'meta'));const badges=el('div',undefined,'badges');badges.append(badge(labelTier(item.default_model_tier),'tier'),badge(item.type));for(const runtime of Object.keys(item.adapters||{}))badges.append(badge(runtime));card.append(badges);card.addEventListener('click',()=>showDetail(item));grid.append(card)}$('content').replaceChildren(grid.childElementCount?grid:el('div','Nenhum resultado.','empty'))}
+function renderProjects(){const grid=el('div',undefined,'grid');for(const project of state.projects){const card=el('article',undefined,'card');card.append(el('h2',project.name),el('div',`${project.member_count} agentes`,'meta'),el('div',`Coordenador: ${project.coordinator||'múltiplos'}`,'meta'));grid.append(card)}$('content').replaceChildren(grid)}
+function nameFor(id){return state.employees.find(x=>x.id===id)?.name||id||'Raiz'}
+function renderHierarchy(){const panel=el('div',undefined,'panel');panel.append(el('h2',`Raiz: ${nameFor(state.hierarchy.root)}`));for(const edge of state.hierarchy.edges){const row=el('div',undefined,'tree-row');row.append(el('span',nameFor(edge.supervisor)),el('span','→','arrow'),el('span',nameFor(edge.subject)));panel.append(row)}$('content').replaceChildren(panel)}
+function renderPolicy(){const panel=el('div',undefined,'panel');panel.append(el('h2','Roteamento dinâmico'));for(const [id,tier] of Object.entries(state.policy.tiers)){const row=el('div',undefined,'tree-row');row.append(el('strong',tier.class),el('span',id,'meta'),el('span',(tier.use_for||[]).join(', ')));panel.append(row)}panel.append(el('p',`Tier padrão: ${labelTier(state.policy.default_tier)}. Identidades não fixam provedor.`,'meta'));$('content').replaceChildren(panel)}
+function render(){if(!state.hierarchy||!state.policy)return;const filters=$('filters');filters.hidden=state.tab!=='employees';if(state.tab==='employees')renderEmployees();if(state.tab==='projects')renderProjects();if(state.tab==='hierarchy')renderHierarchy();if(state.tab==='policy')renderPolicy()}
+async function load(){try{const [employees,projects,hierarchy,policy,status]=await Promise.all(['/api/employees','/api/employee-projects','/api/employees/hierarchy','/api/model-policy','/api/employee-registry/status'].map(url=>fetch(url,{headers:{Accept:'application/json'}}).then(r=>{if(!r.ok)throw new Error(`${url}: ${r.status}`);return r.json()})));Object.assign(state,{employees:employees.items,projects:projects.items,hierarchy,policy,status});document.querySelectorAll('[data-tab]').forEach(button=>{button.disabled=false});$('status').textContent=`${status.identity_count} ativas · snapshot verificado`;$('status').classList.add('ok');const companies=[...new Set(state.employees.map(x=>x.company||x.scope).filter(Boolean))].sort();for(const value of companies){const option=el('option',value);option.value=value;$('company').append(option)}renderSummary();render()}catch(error){$('status').textContent='registro indisponível';$('content').replaceChildren(el('div',`Não foi possível carregar o registro: ${error.message}`,'empty'))}}
+document.querySelectorAll('[data-tab]').forEach(button=>button.addEventListener('click',()=>{document.querySelectorAll('[data-tab]').forEach(x=>x.classList.remove('active'));button.classList.add('active');state.tab=button.dataset.tab;render()}));['search','company','tier','runtime'].forEach(id=>$(id).addEventListener('input',render));$('close').addEventListener('click',()=>$('detail').close());load();
+</script>
+</body>
+</html>
