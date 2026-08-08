@@ -39,7 +39,10 @@ python-dateutil
 caldav
 cryptography
 bcrypt
-mcp
+# Pinned below 2.0 (released 2026-07-28): v2 is a breaking rework of the SDK
+# (module layout changed, e.g. mcp.client.streamable_http.streamablehttp_client),
+# and mcp_manager.py / builtin_mcp.py / mcp_servers/*.py are written against 1.x.
+mcp<2.0.0
 pyotp
 qrcode[pil]
 croniter
