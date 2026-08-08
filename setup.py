@@ -172,7 +172,7 @@ def create_env():
 def check_deps():
     """Check for common missing dependencies."""
     missing = []
-    for mod in ["fastapi", "uvicorn", "sqlalchemy", "bcrypt", "httpx", "dotenv"]:
+    for mod in ["fastapi", "uvicorn", "sqlalchemy", "bcrypt", "httpx", "dotenv", "yaml"]:
         try:
             __import__(mod)
         except ImportError:

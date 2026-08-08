@@ -12,7 +12,7 @@ import json
 import re
 import time
 import logging
-from typing import AsyncGenerator, List, Dict, Optional, Set
+from typing import Any, AsyncGenerator, List, Dict, Optional, Set
 from urllib.parse import urlparse
 
 from src.llm_core import (
@@ -891,7 +891,8 @@ _API_HOSTS = frozenset([
     "api.githubcopilot.com",
 ])
 _MCP_KEYWORDS = frozenset(["mcp", "browse", "browser", "website", "calendar", "event", "email",
-                           "gmail", "screenshot", "navigate", "click", "miniflux", "rss", "feed"])
+                           "gmail", "screenshot", "navigate", "click", "miniflux", "rss", "feed",
+                           "notion"])
 _ADMIN_SCHEMA_NAMES = frozenset([
     "manage_session", "manage_skills", "manage_tasks",
     "manage_endpoints", "manage_mcp", "manage_webhooks", "manage_tokens",
@@ -899,6 +900,19 @@ _ADMIN_SCHEMA_NAMES = frozenset([
     "ask_teacher", "list_models", "search_chats",
 ])
 _TOOL_SELECTION_TIMEOUT_SECONDS = 1.5
+
+
+def _message_requests_mcp(message: str, mcp_mgr) -> bool:
+    """Match MCP intent against built-ins and the connected servers' names."""
+    keywords = set(_MCP_KEYWORDS)
+    if mcp_mgr:
+        for status in mcp_mgr.get_all_statuses().values():
+            keywords.update(re.findall(r"[a-z0-9]+", (status.get("name") or "").lower()))
+        for tool in mcp_mgr.get_all_tools():
+            keywords.update(re.findall(r"[a-z0-9]+", (tool.get("server_name") or "").lower()))
+    keywords.discard("")
+    content = (message or "").lower()
+    return any(keyword in content for keyword in keywords)
 
 
 def _is_ollama_openai_compat_url(endpoint_url: str) -> bool:
@@ -3943,9 +3957,9 @@ async def stream_agent_loop(
                     and t.get("name") not in disabled_tools
                 ]
         else:
-            # Local: only MCP schemas when message suggests MCP tool usage
-            _last_content = _last_user.lower()
-            _wants_mcp = any(kw in _last_content for kw in _MCP_KEYWORDS)
+            # Local: expose MCP schemas when the message mentions a built-in
+            # category or the name of any currently connected MCP server.
+            _wants_mcp = _message_requests_mcp(_last_user, mcp_mgr)
             all_tool_schemas = mcp_schemas if (_wants_mcp and mcp_schemas) else []
         agent_stream_timeout = int(get_setting("agent_stream_timeout_seconds", 300) or 300)
 

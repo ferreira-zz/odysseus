@@ -703,6 +703,23 @@ app.include_router(setup_preset_routes(preset_manager))
 from routes.diagnostics_routes import setup_diagnostics_routes
 app.include_router(setup_diagnostics_routes(rag_manager, rag_available, research_handler, memory_vector))
 
+# GNXEZ employee registry (authenticated, read-only local snapshot)
+from src.employee_registry import EmployeeRegistryError, EmployeeRegistryService
+from routes.employee_registry_routes import setup_employee_registry_routes
+
+_gnxez_source = os.getenv("GNXEZ_REGISTRY_DIR", os.path.join(DATA_DIR, "gnxez-registry"))
+_gnxez_commit = os.getenv("GNXEZ_REGISTRY_COMMIT")
+employee_registry_service = EmployeeRegistryService(
+    _gnxez_source,
+    commit=_gnxez_commit,
+    autoload=False,
+)
+try:
+    employee_registry_service.activate_from_source()
+except EmployeeRegistryError as exc:
+    logger.warning("GNXEZ registry unavailable; employee panel will stay degraded: %s", exc)
+app.include_router(setup_employee_registry_routes(employee_registry_service))
+
 # Cleanup
 from routes.cleanup.cleanup_routes import setup_cleanup_routes
 app.include_router(setup_cleanup_routes(session_manager))

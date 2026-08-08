@@ -41,6 +41,7 @@ try:
         _append_tool_results,
         _insert_before_latest_user,
         _MCP_KEYWORDS,
+        _message_requests_mcp,
     )
     _IMPORTED_AGENT_LOOP = sys.modules.get("src.agent_loop")
 finally:
@@ -62,6 +63,18 @@ def test_import_stubs_do_not_leak_into_later_tests():
 
 def test_mcp_keyword_gate_matches_literal_mcp_requests():
     assert "mcp" in _MCP_KEYWORDS
+
+
+def test_mcp_gate_matches_connected_server_name():
+    class FakeMcpManager:
+        def get_all_statuses(self):
+            return {"notion-1": {"name": "Notion Tasks"}}
+
+        def get_all_tools(self):
+            return [{"server_name": "Notion Tasks", "name": "search"}]
+
+    assert _message_requests_mcp("Liste minhas tarefas no Notion", FakeMcpManager())
+    assert not _message_requests_mcp("Escreva um poema curto", FakeMcpManager())
 
 
 def test_polish_internet_search_request_classifies_as_web():
