@@ -23,6 +23,20 @@
 
 ---
 
+## Role in Gabriel's AI ecosystem
+
+This fork is being evaluated as the **self-hosted execution workspace/harness** for Gabriel's multi-business agent ecosystem.
+
+- Portfolio governance and cross-business orchestration remain in [`ferreira-zz/gabriel`](https://github.com/ferreira-zz/gabriel).
+- Reusable global skills remain versioned in [`ferreira-zz/ai-skills`](https://github.com/ferreira-zz/ai-skills).
+- Business-specific context, agents, decisions, and durable outputs remain in each business repository.
+- Odysseus may run agents, tools, skills, schedules, and temporary execution logs, but it must not become the only source of truth.
+- Credentials and sensitive business data must remain outside Git and be provided to the runtime with least privilege.
+
+Adoption will begin with read-only and reversible pilots. Production writes, external publication, financial actions, and access changes require explicit approval and evidence-backed verification.
+
+---
+
 ## Quick Start
 
 > `dev` is the default branch and gets the newest changes first. Use [`main`](https://github.com/odysseus-dev/odysseus/tree/main) if you want the more curated branch.
